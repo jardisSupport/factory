@@ -20,6 +20,7 @@ Lightweight PSR-11 container for PHP with pre-registered instances and reflectio
 - **Backend Container Delegation** — delegates to Symfony, Laravel, PHP-DI, or any PSR-11 container
 - **Reflection Fallback** — classes without required constructor params are instantiated automatically
 - **Resolution Order** — Instances → Backend → Reflection, each step optional
+- **Fresh Instances with Arguments** — `create()` (variadic) and `createWith()` (one argument array, any parameter name)
 - **Immutable** — all configuration via constructor, readonly after creation
 
 ---
@@ -54,6 +55,21 @@ $factory = new Factory(container: $symfonyContainer, instances: [
 ]);
 
 // Instances win over backend; backend wins over reflection
+```
+
+## Creating Instances with Arguments
+
+`create()` and `createWith()` always build a new instance — no instance or backend lookup.
+
+```php
+// Variadic: positional or named
+$order = $factory->create(Order::class, 'A-1', total: 42);
+
+// Argument array: string keys = named, integer keys = positional (positional first)
+$order = $factory->createWith(Order::class, ['A-1', 'total' => 42]);
+
+// Any parameter name, even the Factory's own: create(..., className: …) would collide
+$entry = $factory->createWith(CatalogEntry::class, ['className' => 'Acme\\Invoice']);
 ```
 
 ## Resolution Order
