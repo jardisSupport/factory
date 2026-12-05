@@ -308,6 +308,137 @@ class FactoryTest extends TestCase
     }
 
     // =========================================================================
+    // createWith() — Instantiation with an argument array
+    // =========================================================================
+
+    public function testCreateWithNamedArgumentsAcceptsAnyParameterName(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(ClassWithReservedParamNames::class, [
+            'parameters' => 'p',
+            'className' => 'Acme\\Invoice',
+            'arguments' => 'a',
+        ]);
+
+        $this->assertInstanceOf(ClassWithReservedParamNames::class, $result);
+        $this->assertSame('Acme\\Invoice', $result->className);
+        $this->assertSame('p', $result->parameters);
+        $this->assertSame('a', $result->arguments);
+    }
+
+    public function testCreateCannotPassNamedArgumentClassName(): void
+    {
+        // The collision createWith() exists for: a named argument `className`
+        // lands on create()'s own first parameter.
+        $factory = new Factory();
+
+        $this->expectException(\Error::class);
+        $this->expectExceptionMessage('overwrites previous argument');
+
+        $factory->create(ClassWithReservedParamNames::class, ...['className' => 'x', 'parameters' => 'p']);
+    }
+
+    public function testCreateWithPositionalArguments(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(ClassWithMultipleParams::class, ['a', 42]);
+
+        $this->assertSame('a', $result->name);
+        $this->assertSame(42, $result->value);
+    }
+
+    public function testCreateWithPositionalThenNamedArguments(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(ClassWithMultipleParams::class, ['a', 'value' => 7]);
+
+        $this->assertSame('a', $result->name);
+        $this->assertSame(7, $result->value);
+    }
+
+    public function testCreateWithOmittedArgumentsKeepDefaults(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(ClassWithReservedParamNames::class, [
+            'className' => 'c',
+            'parameters' => 'p',
+        ]);
+
+        $this->assertSame('default', $result->arguments);
+    }
+
+    public function testCreateWithEmptyArrayUsesReflection(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(ClassWithOptionalParams::class);
+
+        $this->assertSame('default', $result->value);
+    }
+
+    public function testCreateWithEmptyArrayThrowsForRequiredParams(): void
+    {
+        $factory = new Factory();
+
+        $this->expectException(ContainerException::class);
+        $this->expectExceptionMessage('has required constructor parameters');
+
+        $factory->createWith(ClassWithRequiredParams::class, []);
+    }
+
+    public function testCreateWithThrowsForNonExistentClass(): void
+    {
+        $factory = new Factory();
+
+        $this->expectException(ContainerException::class);
+        $this->expectExceptionMessage('Class NonExistent\\ClassName not found.');
+
+        $factory->createWith('NonExistent\\ClassName', ['x' => 1]);
+    }
+
+    public function testCreateWithClassWithoutConstructorIgnoresArguments(): void
+    {
+        $factory = new Factory();
+
+        $result = $factory->createWith(stdClass::class, ['ignored' => 1]);
+
+        $this->assertInstanceOf(stdClass::class, $result);
+    }
+
+    public function testCreateWithDoesNotUseInstancesOrBackend(): void
+    {
+        $registered = new ClassWithRequiredParams('instance');
+
+        $backend = $this->createMock(ContainerInterface::class);
+        $backend->expects($this->never())->method('has');
+        $backend->expects($this->never())->method('get');
+
+        $factory = new Factory(container: $backend, instances: [ClassWithRequiredParams::class => $registered]);
+
+        $a = $factory->createWith(ClassWithRequiredParams::class, ['required' => 'one']);
+        $b = $factory->createWith(ClassWithRequiredParams::class, ['required' => 'two']);
+
+        $this->assertNotSame($registered, $a);
+        $this->assertNotSame($a, $b);
+        $this->assertSame('one', $a->required);
+        $this->assertSame('two', $b->required);
+    }
+
+    public function testCreateWithNamedArgumentsMatchesCreate(): void
+    {
+        $factory = new Factory();
+
+        $viaCreate = $factory->create(ClassWithMultipleParams::class, value: 3, name: 'n');
+        $viaCreateWith = $factory->createWith(ClassWithMultipleParams::class, ['value' => 3, 'name' => 'n']);
+
+        $this->assertEquals($viaCreate, $viaCreateWith);
+    }
+
+    // =========================================================================
     // Immutability
     // =========================================================================
 
@@ -376,6 +507,19 @@ class ClassWithMultipleParams
     public function __construct(
         public readonly string $name,
         public readonly int $value,
+    ) {
+    }
+}
+
+/**
+ * Test class whose parameter names equal the Factory's own parameter names.
+ */
+class ClassWithReservedParamNames
+{
+    public function __construct(
+        public readonly string $className,
+        public readonly string $parameters,
+        public readonly string $arguments = 'default',
     ) {
     }
 }

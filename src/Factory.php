@@ -15,7 +15,7 @@ use ReflectionClass;
  * 2. Backend container delegation (if configured and has the entry)
  * 3. Reflection-based instantiation (classes without required constructor params)
  *
- * Use create() for instantiation with constructor parameters.
+ * Use create() or createWith() for instantiation with constructor parameters.
  */
 class Factory implements ContainerInterface
 {
@@ -80,6 +80,9 @@ class Factory implements ContainerInterface
      * Unlike get(), this always creates a new instance and passes the given
      * parameters to the constructor. Does not check instances or backend container.
      *
+     * Named arguments travel next to $className: a constructor parameter named
+     * `className` collides with it. Use createWith() for arbitrary parameter names.
+     *
      * @template T of object
      * @param class-string<T> $className
      * @return T
@@ -87,11 +90,31 @@ class Factory implements ContainerInterface
      */
     public function create(string $className, mixed ...$parameters): object
     {
+        return $this->createWith($className, $parameters);
+    }
+
+    /**
+     * Instantiates a class with constructor arguments given as one array.
+     *
+     * Same behavior as create(): always a new instance, no instances or backend
+     * container lookup. String keys are passed as named arguments, integer keys
+     * positionally (positional entries first). Because the arguments live in their
+     * own array, any constructor parameter name is possible — including
+     * `className` or `arguments`.
+     *
+     * @template T of object
+     * @param class-string<T> $className
+     * @param array<int|string, mixed> $arguments
+     * @return T
+     * @throws ContainerException If the class cannot be instantiated
+     */
+    public function createWith(string $className, array $arguments = []): object
+    {
         if (!class_exists($className)) {
             throw new ContainerException(sprintf('Class %s not found.', $className));
         }
 
-        if (empty($parameters)) {
+        if (empty($arguments)) {
             return $this->createInstance($className);
         }
 
@@ -103,7 +126,7 @@ class Factory implements ContainerInterface
         }
 
         /** @var T */
-        return $class->newInstanceArgs($parameters);
+        return $class->newInstanceArgs($arguments);
     }
 
     // =========================================================================
